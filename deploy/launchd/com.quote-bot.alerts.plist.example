@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.example.youtube-quote-bot.alerts</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>DIR="/path/to/youtube-quote-bot/bot/output/pending_alerts"; [ -d "$DIR" ] &amp;&amp; [ -n "$(ls -A "$DIR" 2&gt;/dev/null)" ] || exit 0; python3 /path/to/youtube-quote-bot/bot/notify_email.py --flush</string>
+    </array>
+    <key>WatchPaths</key>
+    <array>
+        <string>/Library/Preferences/SystemConfiguration</string>
+    </array>
+    <key>StartInterval</key>
+    <integer>120</integer>
+    <key>StandardOutPath</key>
+    <string>/path/to/youtube-quote-bot/bot/output/alerts_flush.log</string>
+    <key>StandardErrorPath</key>
+    <string>/path/to/youtube-quote-bot/bot/output/alerts_flush.err</string>
+</dict>
+</plist>

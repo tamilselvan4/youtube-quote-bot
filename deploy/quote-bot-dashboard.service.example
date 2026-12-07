@@ -1,0 +1,17 @@
+[Unit]
+Description=YouTube Quote Bot Web Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/bot-dashboard
+EnvironmentFile=/home/ubuntu/bot.env
+ExecStart=/home/ubuntu/quote-env/bin/python3 app.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/home/ubuntu/dashboard.log
+StandardError=append:/home/ubuntu/dashboard.log
+
+[Install]
+WantedBy=multi-user.target

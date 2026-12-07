@@ -1,0 +1,30 @@
+# Secrets & Credentials (NEVER commit)
+.env
+bot/.env
+*.key
+*.pem
+client_secrets.json
+bot/client_secrets.json
+token.json
+bot/token.json
+instagram_credentials.json
+bot/instagram_credentials.json
+instagram_session.json
+bot/instagram_session.json
+
+# Generated outputs, logs & locks
+output/
+bot/output/
+*.log
+*.mp4
+*.png
+.pipeline.lock
+.mac_check.lock
+
+# Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+._*
+*.bak
+*.v3_backup

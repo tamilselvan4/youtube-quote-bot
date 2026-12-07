@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+{% set active = "home" %}
+
+{% block title %}Dashboard — Quote Bot{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>🎬 Tamil Quote Bot Dashboard</h1>
+  <p>Monitor, trigger and manage your daily YouTube Shorts automation — {{ now }}</p>
+</div>
+
+<!-- ⚠️ Failed Run Alert Banner -->
+{% if failed_run and failed_run._failure.failed %}
+{% set fail = failed_run._failure %}
+<div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:18px 22px;margin-bottom:24px;display:flex;align-items:flex-start;gap:16px">
+  <div style="font-size:28px;flex-shrink:0">⚠️</div>
+  <div style="flex:1">
+    <div style="font-size:15px;font-weight:700;color:#fca5a5;margin-bottom:4px">Recent Run Needs Attention</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:12px">
+      <strong style="color:#fca5a5">{{ failed_run._date_human }}</strong> —
+      {{ fail.description }}
+    </div>
+    <!-- Stage indicator -->
+    <div style="display:flex;align-items:center;gap:0;margin-bottom:16px;flex-wrap:wrap">
+      {% set stages = [("Quote","quote_gen"),("Image","image_render"),("Voice","voice_gen"),("Video","video_assembly"),("Upload","upload_yt")] %}
+      {% for label, sid in stages %}
+      {% set is_failed = fail.stage == sid %}
+      {% set is_done   = loop.index < loop.index %}
+      <div style="display:flex;align-items:center;gap:0">
+        <div style="padding:5px 14px;border-radius:20px;font-size:12px;font-weight:600;
+          {% if is_failed %}background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.4)
+          {% elif fail.stage in ('upload_yt','upload_ig') and loop.index <= 4 %}background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)
+          {% else %}background:var(--surface2);color:var(--muted);border:1px solid var(--border){% endif %}">
+          {% if is_failed %}✗ {% elif fail.stage in ('upload_yt','upload_ig') and loop.index <= 4 %}✓ {% endif %}{{ label }}
+        </div>
+        {% if not loop.last %}<div style="width:20px;height:1px;background:var(--border)"></div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <!-- Retry buttons -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      {% for action in fail.retryable %}
+      <button class="btn btn-primary" onclick="retryAction('{{ action.id }}', this)" style="font-size:13px;padding:8px 18px">
+        {{ action.icon }} {{ action.label }}
+        <span style="font-size:11px;opacity:.7;margin-left:4px">— {{ action.desc }}</span>
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+  <a href="/history" style="color:var(--muted);font-size:12px;white-space:nowrap;text-decoration:none">View all →</a>
+</div>
+{% endif %}
+
+<!-- Stats -->
+<div class="stats-grid">
+  <div class="stat-card purple">
+    <div class="stat-icon">🎞️</div>
+    <div class="stat-value">{{ stats.total }}</div>
+    <div class="stat-label">Total Runs</div>
+    <div class="stat-sub">🔥 {{ stats.streak }} day upload streak</div>
+  </div>
+  <div class="stat-card orange">
+    <div class="stat-icon">▶️</div>
+    <div class="stat-value">{{ stats.yt_success }}</div>
+    <div class="stat-label">YouTube Uploads</div>
+    <div class="stat-sub">{{ stats.yt_fail }} failed</div>
+  </div>
+  <div class="stat-card cyan">
+    <div class="stat-icon">📱</div>
+    <div class="stat-value">{{ stats.ig_success }}</div>
+    <div class="stat-label">Instagram Reels</div>
+    <div class="stat-sub">{{ stats.ig_fail }} skipped</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-icon">📖</div>
+    <div class="stat-value">{{ stats.total }}</div>
+    <div class="stat-label">Quotes Generated</div>
+    <div class="stat-sub">Top author: {{ stats.top_author }}</div>
+  </div>
+</div>
+
+<div class="content-grid">
+
+  <!-- Latest Video -->
+  <div class="card">
+    <div class="card-title">🆕 Latest Run</div>
+    {% if latest %}
+    <div class="latest-card">
+      <div class="latest-thumb">
+        {% if latest.image %}
+        <img src="/api/file/{{ latest.image.split('/')[-1] }}" alt="thumb" onerror="this.style.display='none'">
+        {% else %}
+        <span style="font-size:28px">🎬</span>
+        {% endif %}
+      </div>
+      <div class="latest-info">
+        <div class="latest-title">{{ latest.title or '—' }}</div>
+        <div class="latest-meta">{{ latest._date_human }} · Theme: {{ latest.theme }}</div>
+        <div class="badges">
+          {% if latest.youtube_url %}
+          <a href="{{ latest.youtube_url }}" target="_blank" class="badge yt">▶ YouTube</a>
+          {% else %}
+          <span class="badge fail">✕ No YouTube</span>
+          {% endif %}
+          {% if latest.instagram_url %}
+          <a href="{{ latest.instagram_url }}" target="_blank" class="badge ig">📱 Instagram</a>
+          {% else %}
+          <span class="badge" style="background:rgba(100,116,139,.15);color:var(--muted);border:1px solid rgba(100,116,139,.2)">— Instagram</span>
+          {% endif %}
+          <span class="badge theme">🎨 {{ latest.theme }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="quote-box">
+      <div class="quote-text">{{ latest.quote }}</div>
+      <div class="quote-author">— {{ latest.author }}</div>
+    </div>
+    {% else %}
+    <div style="color:var(--muted);text-align:center;padding:24px">No runs yet</div>
+    {% endif %}
+  </div>
+
+  <!-- Run Control -->
+  <div class="card">
+    <div class="card-title">🚀 Run Control</div>
+    <div id="run-status-box" style="margin-bottom:16px">
+      <div class="alert alert-info" id="run-idle-msg">
+        ✅ Bot is idle. Click "Run Now" to trigger the pipeline immediately.
+      </div>
+      <div class="alert alert-success" id="run-running-msg" style="display:none">
+        ⚙️ Bot pipeline is currently running…
+      </div>
+    </div>
+    <div class="btn-group" style="margin-bottom:16px">
+      <button class="btn btn-primary" id="run-btn" onclick="runBot()">
+        <span class="spinner" id="run-spinner"></span>
+        ▶ Run Now
+      </button>
+      <button class="btn btn-danger btn-sm" id="stop-btn" onclick="stopBot()" style="display:none">
+        ⏹ Stop
+      </button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Live console output:</div>
+    <div class="console" id="live-console">Waiting for run…</div>
+    <div id="run-result" style="margin-top:10px;font-size:12px;color:var(--muted)"></div>
+  </div>
+
+</div>
+
+<div class="content-grid three">
+
+  <!-- Connection Status -->
+  <div class="card">
+    <div class="card-title">🔗 Connections</div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">▶️</span>
+        <div>
+          <div>YouTube API</div>
+          <div style="font-size:11px;color:var(--muted)">OAuth2 token</div>
+        </div>
+      </div>
+      <span class="conn-status {{ 'ok' if youtube_connected else 'fail' }}">
+        {{ '✅ Connected' if youtube_connected else '✗ Not Connected' }}
+      </span>
+    </div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">📱</span>
+        <div>
+          <div>Instagram</div>
+          <div style="font-size:11px;color:var(--muted)">Credentials file</div>
+        </div>
+      </div>
+      <span class="conn-status {{ 'ok' if instagram_connected else 'fail' }}">
+        {{ '✅ Configured' if instagram_connected else '✗ Not Set Up' }}
+      </span>
+    </div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">🤖</span>
+        <div>
+          <div>Gemini API</div>
+          <div style="font-size:11px;color:var(--muted)">Quote + TTS generation</div>
+        </div>
+      </div>
+      <span class="conn-status ok">✅ Active</span>
+    </div>
+  </div>
+
+  <!-- Theme Distribution -->
+  <div class="card">
+    <div class="card-title">🎨 Themes Used</div>
+    {% set theme_colors = {'cosmic_violet': '#d494ff', 'golden_amber': '#ffbe3b', 'deep_sapphire': '#38bdf8', 'emerald_sanctuary': '#6ee7b7'} %}
+    {% set max_theme = stats.themes.values() | max if stats.themes else 1 %}
+    {% for name, count in stats.themes.items() %}
+    <div class="chart-row">
+      <div class="chart-label">{{ name.replace('_', ' ').title() }}</div>
+      <div class="chart-bar-wrap">
+        <div class="chart-bar" style="width:{{ (count / max_theme * 100)|int }}%;background:{{ theme_colors.get(name, '#7c6ff7') }}60;border-right:3px solid {{ theme_colors.get(name, '#7c6ff7') }}"></div>
+      </div>
+      <div class="chart-count">{{ count }}</div>
+    </div>
+    {% else %}
+    <div style="color:var(--muted);font-size:13px">No data yet</div>
+    {% endfor %}
+  </div>
+
+  <!-- Author Distribution -->
+  <div class="card">
+    <div class="card-title">✍️ Top Authors</div>
+    {% set max_author = stats.authors.values() | max if stats.authors else 1 %}
+    {% for name, count in stats.authors.items() %}
+    <div class="chart-row">
+      <div class="chart-label">{{ name }}</div>
+      <div class="chart-bar-wrap">
+        <div class="chart-bar" style="width:{{ (count / max_author * 100)|int }}%;background:linear-gradient(90deg,rgba(124,111,247,.5),rgba(168,85,247,.5))"></div>
+      </div>
+      <div class="chart-count">{{ count }}</div>
+    </div>
+    {% else %}
+    <div style="color:var(--muted);font-size:13px">No data yet</div>
+    {% endfor %}
+  </div>
+
+</div>
+
+<!-- Recent Runs Table -->
+<div class="card" style="margin-bottom:24px">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+    <span>📋 Recent Runs</span>
+    <a href="/history" class="btn btn-ghost btn-sm">View All →</a>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Date & Time</th>
+        <th>Quote / Author</th>
+        <th>Theme</th>
+        <th>YouTube</th>
+        <th>Instagram</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+      <tr>
+        <td style="white-space:nowrap;color:var(--muted)">{{ log._date_human }}</td>
+        <td>
+          <div style="font-size:13px;font-weight:600">{{ log.author }}</div>
+          <div style="font-size:11px;color:var(--muted)">{{ log.quote.split('\n')[0][:50] }}…</div>
+        </td>
+        <td><span class="badge theme">{{ log.theme }}</span></td>
+        <td>
+          {% if log.youtube_url %}
+          <a href="{{ log.youtube_url }}" target="_blank" class="link">▶ Watch</a>
+          {% else %}
+          <span style="color:var(--muted)">—</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if log.instagram_url %}
+          <a href="{{ log.instagram_url }}" target="_blank" class="link">📱 View</a>
+          {% else %}
+          <span style="color:var(--muted)">—</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">No runs yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Recent Schedule Events -->
+<div class="card">
+  <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+    <span>⏰ Recent Schedule Triggers</span>
+    <a href="/schedule" class="btn btn-ghost btn-sm">View All →</a>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Triggered At</th>
+        <th>Invoked At</th>
+        <th>Conversation ID</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td style="white-space:nowrap;color:var(--muted)">{{ ev.timestamp }}</td>
+        <td style="white-space:nowrap;color:var(--muted)">{{ ev.invoked_at }}</td>
+        <td><code style="font-size:11px;color:var(--accent)">{{ ev.conversation_id[:20] }}…</code></td>
+        <td>
+          {% if ev.error %}
+          <span class="badge fail">✗ Error</span>
+          {% else %}
+          <span class="badge success">✅ OK</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">No events yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let polling = false;
+
+function runBot() {
+  const btn = document.getElementById('run-btn');
+  const spinner = document.getElementById('run-spinner');
+  const stopBtn = document.getElementById('stop-btn');
+  const console = document.getElementById('live-console');
+  btn.disabled = true;
+  spinner.classList.add('show');
+  btn.childNodes[1].textContent = ' Running…';
+  stopBtn.style.display = 'inline-flex';
+  document.getElementById('run-idle-msg').style.display = 'none';
+  document.getElementById('run-running-msg').style.display = 'flex';
+  console.textContent = '[dashboard] Starting pipeline…\n';
+  polling = true;
+
+  fetch('/api/run', {method:'POST'})
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) { alert(d.error); resetRunUI(); }
+      else pollConsole();
+    });
+}
+
+function stopBot() {
+  fetch('/api/stop', {method:'POST'}).then(r => r.json()).then(d => {
+    document.getElementById('live-console').textContent += '\n[dashboard] Stop requested.';
+    resetRunUI();
+  });
+}
+
+function pollConsole() {
+  if (!polling) return;
+  fetch('/api/status').then(r=>r.json()).then(status => {
+    fetch('/api/console').then(r=>r.json()).then(d => {
+      const el = document.getElementById('live-console');
+      el.textContent = d.lines.map(line => {
+        if (line.includes('✅') || line.includes('success')) return line;
+        return line;
+      }).join('\n');
+      el.scrollTop = el.scrollHeight;
+    });
+
+    if (!status.running) {
+      polling = false;
+      resetRunUI();
+      const res = status.last_result || '';
+      document.getElementById('run-result').textContent = '✅ Pipeline finished: ' + res;
+      // Reload page after 2 seconds to show updated stats
+      setTimeout(() => location.reload(), 2500);
+    } else {
+      setTimeout(pollConsole, 1200);
+    }
+  });
+}
+
+function resetRunUI() {
+  const btn = document.getElementById('run-btn');
+  const spinner = document.getElementById('run-spinner');
+  const stopBtn = document.getElementById('stop-btn');
+  btn.disabled = false;
+  spinner.classList.remove('show');
+  btn.childNodes[1].textContent = ' Run Now';
+  stopBtn.style.display = 'none';
+  document.getElementById('run-idle-msg').style.display = 'flex';
+  document.getElementById('run-running-msg').style.display = 'none';
+}
+
+function retryAction(actionId, btn) {
+  if (!confirm('Start retry: ' + actionId + '?')) return;
+  btn.disabled = true;
+  btn.textContent = '⏳ Starting…';
+
+  // Wire up the console panel
+  document.getElementById('run-idle-msg').style.display = 'none';
+  document.getElementById('run-running-msg').style.display = 'flex';
+  document.getElementById('live-console').textContent = '[dashboard] Retry initiated: ' + actionId + '\n';
+  polling = true;
+
+  fetch('/api/retry', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: actionId})
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (!d.ok) {
+      alert('Retry failed: ' + d.error);
+      btn.disabled = false;
+      resetRunUI();
+    } else {
+      pollConsole();
+    }
+  });
+}
+</script>
+{% endblock %}

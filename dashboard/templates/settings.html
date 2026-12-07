@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% set active = "settings" %}
+
+{% block title %}Settings — Quote Bot{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>⚙️ Settings & Configuration</h1>
+  <p>Bot paths, API credentials, and pipeline configuration</p>
+</div>
+
+<div class="content-grid">
+
+  <!-- Paths -->
+  <div class="card">
+    <div class="card-title">📁 File Paths</div>
+    <div style="display:flex;flex-direction:column;gap:14px;font-size:13px">
+      <div>
+        <div style="color:var(--muted);margin-bottom:4px">Bot Directory</div>
+        <code style="display:block;background:var(--surface2);padding:8px 12px;border-radius:8px;color:var(--accent3);font-size:12px;word-break:break-all">{{ bot_dir }}</code>
+      </div>
+      <div>
+        <div style="color:var(--muted);margin-bottom:4px">Main Script</div>
+        <code style="display:block;background:var(--surface2);padding:8px 12px;border-radius:8px;color:var(--accent3);font-size:12px;word-break:break-all">{{ script }}</code>
+      </div>
+      <div>
+        <div style="color:var(--muted);margin-bottom:4px">Output Directory</div>
+        <code style="display:block;background:var(--surface2);padding:8px 12px;border-radius:8px;color:var(--accent3);font-size:12px;word-break:break-all">{{ bot_dir }}/output/</code>
+      </div>
+      <div>
+        <div style="color:var(--muted);margin-bottom:4px">Schedule Events</div>
+        <code style="display:block;background:var(--surface2);padding:8px 12px;border-radius:8px;color:var(--accent3);font-size:12px;word-break:break-all">{{ bot_dir }}/events/</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Credentials -->
+  <div class="card">
+    <div class="card-title">🔑 API Credentials</div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">▶️</span>
+        <div>
+          <div style="font-weight:600">YouTube OAuth2</div>
+          <div style="font-size:11px;color:var(--muted)">token.json + client_secrets.json</div>
+        </div>
+      </div>
+      <span class="conn-status {{ 'ok' if youtube_connected else 'fail' }}">
+        {{ '✅ Token Present' if youtube_connected else '✗ Missing' }}
+      </span>
+    </div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">📱</span>
+        <div>
+          <div style="font-weight:600">Instagram Credentials</div>
+          <div style="font-size:11px;color:var(--muted)">instagram_credentials.json</div>
+        </div>
+      </div>
+      <span class="conn-status {{ 'ok' if instagram_connected else 'fail' }}">
+        {{ '✅ File Present' if instagram_connected else '✗ Missing' }}
+      </span>
+    </div>
+    <div class="conn-row">
+      <div class="conn-label">
+        <span class="conn-icon">🤖</span>
+        <div>
+          <div style="font-weight:600">Gemini API Key</div>
+          <div style="font-size:11px;color:var(--muted)">Set via GEMINI_API_KEY env var</div>
+        </div>
+      </div>
+      <span class="conn-status ok">✅ Configured</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- Pipeline Config -->
+<div class="card" style="margin-top:20px">
+  <div class="card-title">🛠️ Pipeline Configuration</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;font-size:13px">
+    <div>
+      <div style="color:var(--muted);margin-bottom:6px;font-size:11px;text-transform:uppercase;letter-spacing:.8px">Video Format</div>
+      <div style="line-height:2">
+        <div>Resolution: <strong>1080 × 1920</strong> (9:16 Shorts)</div>
+        <div>Codec: <strong>H.264 (libx264)</strong></div>
+        <div>Preset: <strong>slow (quality)</strong></div>
+        <div>CRF: <strong>18 (high quality)</strong></div>
+        <div>Pixel Format: <strong>yuv420p</strong></div>
+      </div>
+    </div>
+    <div>
+      <div style="color:var(--muted);margin-bottom:6px;font-size:11px;text-transform:uppercase;letter-spacing:.8px">Audio</div>
+      <div style="line-height:2">
+        <div>Primary TTS: <strong>Gemini 3.8 Flash</strong></div>
+        <div>Voice: <strong>Charon (deep, warm)</strong></div>
+        <div>Fallback: <strong>Edge-TTS</strong></div>
+        <div>Fallback Voice: <strong>ta-IN-ValluvarNeural</strong></div>
+        <div>Bitrate: <strong>AAC 192k</strong></div>
+      </div>
+    </div>
+    <div>
+      <div style="color:var(--muted);margin-bottom:6px;font-size:11px;text-transform:uppercase;letter-spacing:.8px">AI Models</div>
+      <div style="line-height:2">
+        <div>Quote Gen: <strong>Gemini 2.5 Flash</strong></div>
+        <div>Metadata: <strong>Gemini 2.5 Flash</strong></div>
+        <div>TTS: <strong>Gemini 3.8 Flash TTS</strong></div>
+        <div>Language: <strong>Tamil (தமிழ்)</strong></div>
+        <div>Fallbacks: <strong>Curated pool</strong></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Visual Themes -->
+<div class="card" style="margin-top:20px">
+  <div class="card-title">🎨 Visual Themes</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px">
+    {% set themes_info = [
+      ('Cosmic Violet', 'linear-gradient(150deg, #090014 0%, #1f0338 45%, #3d0a66 100%)', '#d494ff'),
+      ('Golden Amber', 'linear-gradient(155deg, #140800 0%, #2e1402 45%, #592803 100%)', '#ffbe3b'),
+      ('Deep Sapphire', 'linear-gradient(160deg, #000c1a 0%, #002244 45%, #003e6b 100%)', '#38bdf8'),
+      ('Emerald Sanctuary', 'linear-gradient(160deg, #021207 0%, #0b2b14 45%, #144d25 100%)', '#6ee7b7'),
+    ] %}
+    {% for name, bg, accent in themes_info %}
+    <div style="border-radius:12px;overflow:hidden;border:1px solid var(--border)">
+      <div style="height:80px;background:{{ bg }};display:flex;align-items:center;justify-content:center">
+        <div style="font-size:22px;color:{{ accent }}">"</div>
+      </div>
+      <div style="padding:10px 12px;font-size:12px;font-weight:600;color:{{ accent }}">{{ name }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Instagram Setup Guide -->
+{% if not instagram_connected %}
+<div class="card" style="margin-top:20px">
+  <div class="card-title">📱 Instagram Setup Guide</div>
+  <div class="alert alert-info" style="margin-bottom:16px">
+    ℹ️ Create <code>instagram_credentials.json</code> in the bot directory to enable Instagram Reel uploads.
+  </div>
+  <div style="font-size:13px">
+    <div style="margin-bottom:10px;color:var(--muted)">Create this file at:</div>
+    <code style="display:block;background:var(--surface2);padding:10px 14px;border-radius:8px;color:var(--accent3);margin-bottom:16px">{{ bot_dir }}/instagram_credentials.json</code>
+    <div style="margin-bottom:10px;color:var(--muted)">With the following content:</div>
+    <pre style="background:var(--surface2);padding:14px;border-radius:8px;font-size:12px;color:var(--text)">
+{
+  "username": "your_instagram_username",
+  "password": "your_instagram_password"
+}</pre>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

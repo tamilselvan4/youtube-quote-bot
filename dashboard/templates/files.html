@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set active = "files" %}
+
+{% block title %}Output Files — Quote Bot{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>🗂️ Output Files</h1>
+  <p>All generated assets — images, videos, audio and logs</p>
+</div>
+
+<!-- Filter tabs -->
+<div class="tabs" id="filter-tabs">
+  <div class="tab active" onclick="filterFiles('all', this)">All ({{ items|length }})</div>
+  <div class="tab" onclick="filterFiles('.mp4', this)">🎬 Videos</div>
+  <div class="tab" onclick="filterFiles('.png', this)">🖼️ Images</div>
+  <div class="tab" onclick="filterFiles('.wav', this)">🎵 Audio</div>
+  <div class="tab" onclick="filterFiles('.json', this)">📄 Logs</div>
+</div>
+
+<div class="file-grid" id="file-grid">
+  {% for item in items %}
+  {% set icon = {'mp4':'🎬','png':'🖼️','wav':'🎵','json':'📄'}.get(item.ext, '📁') %}
+  <div class="file-card" data-ext="{{ item.ext }}">
+    <div class="file-icon">{{ icon }}</div>
+    <div class="file-name" title="{{ item.name }}">{{ item.name }}</div>
+    <div class="file-meta">{{ item.size }} · {{ item.mtime }}</div>
+    <div class="file-actions">
+      {% if item.ext in ['.mp4', '.png', '.wav'] %}
+      <a href="/api/file/{{ item.name }}" target="_blank" class="btn btn-ghost btn-sm">👁 View</a>
+      <a href="/api/file/{{ item.name }}" download="{{ item.name }}" class="btn btn-ghost btn-sm">⬇ Save</a>
+      {% elif item.ext == '.json' %}
+      <a href="/api/file/{{ item.name }}" target="_blank" class="btn btn-ghost btn-sm">📄 Open</a>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div style="color:var(--muted);grid-column:1/-1;text-align:center;padding:40px">No output files yet</div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterFiles(ext, tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  document.querySelectorAll('.file-card').forEach(card => {
+    if (ext === 'all' || card.dataset.ext === ext) {
+      card.style.display = '';
+    } else {
+      card.style.display = 'none';
+    }
+  });
+}
+</script>
+{% endblock %}

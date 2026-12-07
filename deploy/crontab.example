@@ -1,0 +1,8 @@
+# Slot 1: 6:00 AM IST (00:30 UTC) - Morning Wisdom
+30 0 * * * /home/ubuntu/run_daily_bot.sh morning
+
+# Slot 2: 5:00 PM IST (11:30 UTC) - Evening Motivation
+30 11 * * * /home/ubuntu/run_daily_bot.sh evening
+
+# Flush queued email alerts every 5 minutes
+*/5 * * * * /home/ubuntu/quote-env/bin/python3 /home/ubuntu/youtube-quote-bot/notify_email.py --flush >> /home/ubuntu/alerts_flush.log 2>&1
