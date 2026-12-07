@@ -1140,6 +1140,14 @@ except ImportError:
     def flush_pending_alerts() -> int:
         return 0
 
+try:
+    from facebook_uploader import is_facebook_configured, upload_to_facebook_reel
+except ImportError:
+    def is_facebook_configured() -> bool:
+        return False
+    def upload_to_facebook_reel(video_path: Path, description: str, title: str = "", timeout: int = 120) -> str:
+        raise RuntimeError("facebook_uploader module not available")
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MAIN PIPELINE
@@ -1171,7 +1179,8 @@ def _cleanup_run_media(log_data: dict, log_path: Path, media_paths: list[Path], 
     insta_creds = SCRIPT_DIR / "instagram_credentials.json"
     insta_enabled = os.environ.get("ENABLE_INSTAGRAM", "true").strip().lower() not in ("0", "false", "no", "off")
     insta_pending = insta_enabled and insta_creds.exists() and not log_data.get("instagram_url")
-    if not log_data.get("youtube_url") or insta_pending:
+    fb_pending = is_facebook_configured() and not log_data.get("facebook_url")
+    if not log_data.get("youtube_url") or insta_pending or fb_pending:
         return
 
     freed_bytes = 0
@@ -1189,6 +1198,44 @@ def _cleanup_run_media(log_data: dict, log_path: Path, media_paths: list[Path], 
         log_data["media_cleaned"] = True
         _save_log(log_path, log_data)
         print(f"[cleanup] 🧹 Removed {len(removed)} media file(s) ({freed_bytes / (1024 * 1024):.2f} MB freed): {', '.join(removed)}")
+
+
+def _build_social_caption(hook: str, quote: str, author: str, mode: str) -> str:
+    tag = "#காலைசிந்தனை #morningmotivation" if mode == "morning" else "#மனஅமைதி #stressrelief"
+    author_tag = author.replace(" ", "")
+    return f"{hook}\n\n{quote}\n— {author}\n\n#tamilquotes #tamil #motivation #quotes #reels #tamilsongs #tamilstatus #wisdom #shorts #meypporulisai #{author_tag} {tag}"
+
+
+def _upload_facebook_step(mp4_path: Path, hook: str, quote: str, author: str, mode: str, title: str, log_data: dict, log_path: Path, ts: str):
+    """Upload the video to Facebook Page Reels when configured and enabled."""
+    if not is_facebook_configured():
+        print("[facebook] ℹ️ Disabled or not configured; skipping upload.")
+        return
+
+    caption = _build_social_caption(hook, quote, author, mode)
+    try:
+        print("[facebook] uploading Reel to Facebook Page...")
+        fb_url = upload_to_facebook_reel(mp4_path, description=caption, title=title)
+        log_data["facebook_url"] = fb_url
+        log_data.pop("facebook_error", None)
+        _save_log(log_path, log_data)
+        print(f"\n🎉 Facebook Reel live: {fb_url}\n")
+    except Exception as e:
+        log_data["facebook_error"] = str(e)
+        _save_log(log_path, log_data)
+        print(f"\n⚠️ Facebook upload failed: {e}\n")
+        send_failure_email(
+            subject=f"⚠️ Facebook Reel Upload Failed ({mode.upper()}) | {ts}",
+            body=(
+                f"Uploading to Facebook Page Reels failed.\n\n"
+                f"Timestamp: {ts}\n"
+                f"Mode: {mode}\n"
+                f"Title: {title}\n"
+                f"Error: {e}\n\n"
+                f"Video File: {mp4_path}\n"
+                f"Log File: {log_path}\n"
+            ),
+        )
 
 
 def _upload_instagram_bounded(mp4_path: Path, caption: str, quote_img: Path, timeout_secs: int = 180) -> tuple[str | None, str | None]:
@@ -1309,6 +1356,7 @@ def _run_pipeline(args, mode: str):
         "audio": str(actual_voice_path),
         "video": str(mp4_path),
         "youtube_url": None,
+        "facebook_url": None,
         "instagram_url": None,
     }
     _save_log(log_path, log_data)
@@ -1339,16 +1387,18 @@ def _run_pipeline(args, mode: str):
             ),
         )
 
-    # 7. Upload to Instagram Reels (bounded subprocess so libcurl never hangs)
+    # 7. Upload to Facebook Page Reels (if enabled)
+    if not log_data.get("facebook_url"):
+        _upload_facebook_step(mp4_path, hook, quote, author, mode, meta.get("title", ""), log_data, log_path, ts)
+
+    # 8. Upload to Instagram Reels (bounded subprocess so libcurl never hangs)
     insta_url = None
     insta_creds = SCRIPT_DIR / "instagram_credentials.json"
     insta_enabled = os.environ.get("ENABLE_INSTAGRAM", "true").strip().lower() not in ("0", "false", "no", "off")
     if not insta_enabled:
         print("[instagram] ℹ️ Disabled (ENABLE_INSTAGRAM=false); skipping upload.")
     elif insta_creds.exists():
-        tag = "#காலைசிந்தனை #morningmotivation" if mode == "morning" else "#மனஅமைதி #stressrelief"
-        author_tag = author.replace(" ", "")
-        caption = f"{hook}\n\n{quote}\n— {author}\n\n#tamilquotes #tamil #motivation #quotes #reels #tamilsongs #tamilstatus #wisdom #shorts #meypporulisai #{author_tag} {tag}"
+        caption = _build_social_caption(hook, quote, author, mode)
         insta_url, insta_err = _upload_instagram_bounded(mp4_path, caption, quote_img, timeout_secs=180)
         if insta_url:
             log_data["instagram_url"] = insta_url
@@ -1396,13 +1446,14 @@ def _retry_from_log(log_path: Path, keep_media: bool = False):
         _save_log(log_path, log_data)
         print(f"\n🎉 YouTube Shorts live (retry): {url}\n")
 
+    if not log_data.get("facebook_url"):
+        _upload_facebook_step(mp4_path, hook, quote, author, mode, log_data.get("title", ""), log_data, log_path, ts)
+
     insta_creds = SCRIPT_DIR / "instagram_credentials.json"
     insta_enabled = os.environ.get("ENABLE_INSTAGRAM", "true").strip().lower() not in ("0", "false", "no", "off")
     if insta_enabled and insta_creds.exists() and not log_data.get("instagram_url"):
         quote_img = Path(log_data.get("quote_image") or log_data.get("image") or "")
-        tag = "#காலைசிந்தனை #morningmotivation" if mode == "morning" else "#மனஅமைதி #stressrelief"
-        author_tag = author.replace(" ", "")
-        caption = f"{hook}\n\n{quote}\n— {author}\n\n#tamilquotes #tamil #motivation #quotes #reels #tamilsongs #tamilstatus #wisdom #shorts #meypporulisai #{author_tag} {tag}"
+        caption = _build_social_caption(hook, quote, author, mode)
         insta_url, insta_err = _upload_instagram_bounded(mp4_path, caption, quote_img, timeout_secs=180)
         if insta_url:
             log_data["instagram_url"] = insta_url

@@ -15,8 +15,9 @@ flowchart TD
     IMG --> TTS["Gemini TTS: Tamil Voiceover (.wav)"]
     TTS --> VID["FFmpeg: Zoom + Crossfade + BGM + Chime -> .mp4"]
     VID --> YT["YouTube Data API: Upload Short"]
-    YT -->|"Success"| CLEAN["Delete .mp4 / .wav / .png, keep log_*.json"]
-    YT -->|"Failure"| MAIL["notify_email.py (SMTP / pending_alerts)"]
+    YT --> FB["Meta Graph API: Upload Facebook Page Reel"]
+    FB -->|"Success"| CLEAN["Delete .mp4 / .wav / .png, keep log_*.json"]
+    FB -->|"Failure"| MAIL["notify_email.py (SMTP / pending_alerts)"]
 
     MAC["macOS launchd (6:15 AM / 6:00 PM IST)"] --> CHK["check_vm_and_fallback.py"]
     CHK -->|"VM already uploaded"| DONE["Exit cleanly"]
@@ -30,6 +31,7 @@ flowchart TD
 - `bot/check_vm_and_fallback.py` — Mac verifier that checks Oracle VM logs over SSH, attempts automated recovery, and falls back locally only if necessary.
 - `bot/notify_email.py` — Failure emailer supporting Gmail SMTP (Linux/macOS) and Apple Mail fallback (macOS), with offline queuing (`--flush`).
 - `bot/auth_youtube.py` — Interactive YouTube OAuth 2.0 helper to generate `token.json`.
+- `bot/facebook_uploader.py` — Official Meta Graph API uploader for Facebook Page Reels (`ENABLE_FACEBOOK=true`).
 - `bot/instagram_uploader.py` — Optional Instagram Reels uploader (`ENABLE_INSTAGRAM=true`).
 - `bot/run_quote_bot.sh` — macOS wrapper that waits for Wi-Fi after wake and uses `caffeinate -i`.
 - `dashboard/` — Flask dashboard (`app.py`, `templates/`, `start.sh`).
