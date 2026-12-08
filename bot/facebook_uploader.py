@@ -36,6 +36,25 @@ def _redact(text: str, token: str) -> str:
     return text.replace(token, "***") if token else text
 
 
+def _post_with_retry(url: str, *, data=None, headers=None, open_file_path: Path = None, timeout: int = 60, max_attempts: int = 3):
+    last_err = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            if open_file_path is not None:
+                with open_file_path.open("rb") as fh:
+                    resp = requests.post(url, headers=headers, data=fh, timeout=timeout)
+            else:
+                resp = requests.post(url, headers=headers, data=data, timeout=timeout)
+            if resp.status_code < 500:
+                return resp
+            last_err = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
+        except requests.RequestException as e:
+            last_err = e
+        if attempt < max_attempts:
+            time.sleep(3 * attempt)
+    raise RuntimeError(f"Facebook HTTP request failed after {max_attempts} attempts: {last_err}")
+
+
 def upload_to_facebook_reel(
     video_path: Path,
     description: str,
@@ -56,7 +75,7 @@ def upload_to_facebook_reel(
     reels_endpoint = f"https://graph.facebook.com/{version}/{page_id}/video_reels"
 
     # 1. Start upload session
-    start_resp = requests.post(
+    start_resp = _post_with_retry(
         reels_endpoint,
         data={"upload_phase": "start", "access_token": token},
         timeout=30,
@@ -73,18 +92,17 @@ def upload_to_facebook_reel(
 
     # 2. Upload binary video file
     file_size = video_path.stat().st_size
-    with video_path.open("rb") as fh:
-        up_resp = requests.post(
-            upload_url,
-            headers={
-                "Authorization": f"OAuth {token}",
-                "offset": "0",
-                "file_size": str(file_size),
-                "Content-Type": "application/octet-stream",
-            },
-            data=fh,
-            timeout=timeout,
-        )
+    up_resp = _post_with_retry(
+        upload_url,
+        headers={
+            "Authorization": f"OAuth {token}",
+            "offset": "0",
+            "file_size": str(file_size),
+            "Content-Type": "application/octet-stream",
+        },
+        open_file_path=video_path,
+        timeout=timeout,
+    )
     try:
         up_data = up_resp.json()
     except Exception:
@@ -103,7 +121,7 @@ def upload_to_facebook_reel(
     if title:
         finish_payload["title"] = title[:255]
 
-    fin_resp = requests.post(reels_endpoint, data=finish_payload, timeout=45)
+    fin_resp = _post_with_retry(reels_endpoint, data=finish_payload, timeout=45)
     try:
         fin_data = fin_resp.json()
     except Exception:

@@ -13,9 +13,11 @@ import argparse
 import datetime
 import fcntl
 import json
+import os
+import socket
 import subprocess
 import sys
-import os
+import time
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).parent
@@ -43,11 +45,21 @@ VM_PYTHON = os.environ.get("VM_PYTHON", "/home/ubuntu/quote-env/bin/python3").st
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 
 
+def _has_internet(timeout: int = 5) -> bool:
+    for host in ("generativelanguage.googleapis.com", "www.googleapis.com"):
+        try:
+            with socket.create_connection((host, 443), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _ssh_base() -> list[str]:
     return [
         "ssh",
         "-i", SSH_KEY,
-        "-o", "ConnectTimeout=10",
+        "-o", "ConnectTimeout=15",
         "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=accept-new",
         VM_HOST,
@@ -110,20 +122,28 @@ print(json.dumps({{
     "errors": errors,
 }}))
 """
-    res = subprocess.run(
-        [*_ssh_base(), f"{VM_PYTHON} -"],
-        input=remote_py,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or res.stdout.strip() or f"SSH exited with {res.returncode}")
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            res = subprocess.run(
+                [*_ssh_base(), f"{VM_PYTHON} -"],
+                input=remote_py,
+                capture_output=True,
+                text=True,
+                timeout=45,
+            )
+            if res.returncode == 0:
+                lines = [l.strip() for l in res.stdout.splitlines() if l.strip()]
+                if not lines:
+                    raise RuntimeError("Empty status response from Oracle VM")
+                return json.loads(lines[-1])
+            last_err = res.stderr.strip() or res.stdout.strip() or f"SSH exited with {res.returncode}"
+        except Exception as e:
+            last_err = str(e)
+        if attempt < 3:
+            time.sleep(5)
 
-    lines = [l.strip() for l in res.stdout.splitlines() if l.strip()]
-    if not lines:
-        raise RuntimeError("Empty status response from Oracle VM")
-    return json.loads(lines[-1])
+    raise RuntimeError(last_err)
 
 
 def _sync_token_to_vm():
@@ -205,6 +225,10 @@ def main() -> int:
         local_url = _local_today_published(mode)
         if local_url:
             print(f"[mac-check] ✅ {mode.upper()} already published from Mac today → {local_url}")
+            return 0
+
+        if not _has_internet():
+            print("[mac-check] ℹ️ Mac is offline; skipping VM check/fallback (Oracle VM handles scheduled uploads).")
             return 0
 
         if not VM_HOST or not SSH_KEY:
